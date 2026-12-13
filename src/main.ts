@@ -36,6 +36,7 @@ type Settings = {
   hold_hotkeys: string[];
   toggle_hotkeys: string[];
   rewrite_prompts: RewritePrompt[];
+  rewrite_from_clipboard: boolean;
   whisper_model: string;
   custom_vocabulary: string;
   format_model: string;
@@ -122,7 +123,7 @@ const SHORTCUT_ACTION_LABELS: Record<ShortcutSlot, string> = {
   toggle: 'hands-free'
 };
 type ShortcutConfig = Pick<Settings, ShortcutField | 'recording_mode' | 'language'>;
-type SettingsFormValues = Omit<Settings, ShortcutField | 'rewrite_prompts' | 'custom_vocabulary'>;
+type SettingsFormValues = Omit<Settings, ShortcutField | 'rewrite_prompts' | 'rewrite_from_clipboard' | 'custom_vocabulary'>;
 type HotkeyCaptureTarget =
   | { scope: 'settings'; slot: ShortcutSlot; index: number | null }
   | { scope: 'rewrite'; index: number }
@@ -284,6 +285,8 @@ const holdShortcutListEl = document.querySelector<HTMLDivElement>('#hold-shortcu
 const toggleShortcutListEl = document.querySelector<HTMLDivElement>('#toggle-shortcut-list')!;
 const holdShortcutAddBtn = document.querySelector<HTMLButtonElement>('#hold-shortcut-add-btn')!;
 const toggleShortcutAddBtn = document.querySelector<HTMLButtonElement>('#toggle-shortcut-add-btn')!;
+const rewriteFromClipboardInput = document.querySelector<HTMLInputElement>('#rewrite-from-clipboard')!;
+const rewriteSourceHint = document.querySelector<HTMLParagraphElement>('#rewrite-source-hint')!;
 const rewritePromptListEl = document.querySelector<HTMLDivElement>('#rewrite-prompt-list')!;
 const rewriteValidationEl = document.querySelector<HTMLParagraphElement>('#rewrite-validation')!;
 const rewritePromptAddBtn = document.querySelector<HTMLButtonElement>('#rewrite-prompt-add-btn')!;
@@ -1968,6 +1971,27 @@ function completeRewritePrompts(): RewritePrompt[] {
     .map((prompt) => ({ ...prompt, name: prompt.name.trim(), prompt: prompt.prompt.trim() }));
 }
 
+function renderRewriteSource(fromClipboard: boolean): void {
+  rewriteFromClipboardInput.checked = fromClipboard;
+  rewriteSourceHint.textContent = fromClipboard
+    ? 'Copy text, then press a prompt’s shortcut where you want the result.'
+    : 'Select text, then press a prompt’s shortcut.';
+}
+
+rewriteFromClipboardInput.addEventListener('change', async () => {
+  const fromClipboard = rewriteFromClipboardInput.checked;
+  rewriteFromClipboardInput.disabled = true;
+  try {
+    await invokeCommand('set_rewrite_from_clipboard', { fromClipboard });
+    renderRewriteSource(fromClipboard);
+  } catch (error) {
+    renderRewriteSource(!fromClipboard);
+    showAppToast(userErrorMessage(error), 'error');
+  } finally {
+    rewriteFromClipboardInput.disabled = false;
+  }
+});
+
 function setRewritePrompts(prompts: RewritePrompt[]): void {
   rewritePrompts = clonePrompts(prompts);
   savedRewritePrompts = clonePrompts(prompts);
@@ -2106,7 +2130,7 @@ function renderRewritePrompts(): void {
       const promptInput = document.createElement('textarea');
       promptInput.className = 'prompt-text';
       promptInput.rows = 4;
-      promptInput.placeholder = 'How should the selected text be rewritten?';
+      promptInput.placeholder = 'How should the text be rewritten?';
       promptInput.setAttribute('aria-label', `${prompt.name || 'Prompt'} instructions`);
       promptInput.value = prompt.prompt;
 
@@ -2551,12 +2575,10 @@ function setupHotkeyCapture(): void {
 async function saveSettingsFromForm(): Promise<boolean> {
   if (saveSettingsBtn.disabled) return false;
   const fields = readSettingsFormValues();
-  const settings: Settings = {
+  const settings = {
     ...fields,
     hold_hotkeys: [...activeConfig.hold_hotkeys],
-    toggle_hotkeys: [...activeConfig.toggle_hotkeys],
-    rewrite_prompts: clonePrompts(savedRewritePrompts),
-    custom_vocabulary: vocabularyTerms.join('\n')
+    toggle_hotkeys: [...activeConfig.toggle_hotkeys]
   };
   saveSettingsBtn.disabled = true;
   try {
@@ -3179,6 +3201,8 @@ async function loadInitial(): Promise<void> {
   renderApiKeyControl();
   promptTemplateInput.value = settings.prompt_template || defaultPrompt;
   setRewritePrompts(settings.rewrite_prompts);
+  renderRewriteSource(settings.rewrite_from_clipboard);
+  rewriteFromClipboardInput.disabled = false;
   updateSavedShortcutConfig(settings);
   whisperModelInput.value = settings.whisper_model;
   setVocabulary(parseVocabulary(settings.custom_vocabulary || ''));
@@ -3453,6 +3477,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-go-tab]').forEach((button) =
 });
 
 listenEvent<Settings>('settings-changed', (event) => {
+  renderRewriteSource(event.payload.rewrite_from_clipboard);
   setVocabulary(parseVocabulary(event.payload.custom_vocabulary || ''));
   const incoming = event.payload.rewrite_prompts;
   if (JSON.stringify(incoming) !== JSON.stringify(savedRewritePrompts)) {

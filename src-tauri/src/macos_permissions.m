@@ -320,20 +320,49 @@ bool verba_activate_app_pid(int pid) {
   return app && [app activateWithOptions:0];
 }
 
-// Selected text in the focused element of the frontmost app, or NULL. Short
-// timeouts keep a hung target from delaying the start of a recording.
+static CFStringRef verba_selection_in_element(AXUIElementRef element) {
+  CFTypeRef selected = NULL;
+  AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute, &selected);
+  if (selected) {
+    if (CFGetTypeID(selected) == CFStringGetTypeID() && CFStringGetLength(selected) > 0)
+      return (CFStringRef)selected;
+    CFRelease(selected);
+  }
+
+  // Some editors expose a range without AXSelectedText. Ask the editor for
+  // that exact range; a web field's AXValue may instead contain a placeholder.
+  CFTypeRef rangeValue = NULL;
+  AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute, &rangeValue);
+  if (!rangeValue) return NULL;
+  CFRange range;
+  CFStringRef result = NULL;
+  if (CFGetTypeID(rangeValue) == AXValueGetTypeID() &&
+      AXValueGetType((AXValueRef)rangeValue) == kAXValueCFRangeType &&
+      AXValueGetValue((AXValueRef)rangeValue, kAXValueCFRangeType, &range) &&
+      range.location >= 0 && range.length > 0) {
+    CFTypeRef text = NULL;
+    AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute,
+                                                rangeValue, &text);
+    if (text) {
+      if (CFGetTypeID(text) == CFStringGetTypeID() && CFStringGetLength(text) > 0)
+        result = (CFStringRef)text;
+      else
+        CFRelease(text);
+    }
+  }
+  CFRelease(rangeValue);
+  return result;
+}
+
+// Read only the currently focused element. Keep timeouts short for dictation startup.
 static CFStringRef verba_copy_selected_text(AXUIElementRef app) {
-  CFTypeRef focused = NULL, selected = NULL;
+  CFTypeRef focused = NULL;
   CFStringRef result = NULL;
   if (AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute, &focused) == kAXErrorSuccess &&
       focused && CFGetTypeID(focused) == AXUIElementGetTypeID()) {
     AXUIElementSetMessagingTimeout((AXUIElementRef)focused, 0.1);
-    if (AXUIElementCopyAttributeValue((AXUIElementRef)focused, kAXSelectedTextAttribute, &selected) == kAXErrorSuccess &&
-        selected && CFGetTypeID(selected) == CFStringGetTypeID() && CFStringGetLength(selected) > 0) {
-      result = (CFStringRef)CFRetain(selected);
-    }
+    result = verba_selection_in_element((AXUIElementRef)focused);
   }
-  if (selected) CFRelease(selected);
   if (focused) CFRelease(focused);
   return result;
 }

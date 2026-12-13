@@ -419,6 +419,13 @@ button:disabled {
   animation: fade-in 180ms var(--ease);
 }
 
+.rewrite-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
 .page-lede {
   max-width: 620px;
   margin-bottom: 20px;

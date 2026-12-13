@@ -188,7 +188,11 @@
 
           <!-- Rewrite -->
           <section id="tab-rewrite-panel" class="tab-panel" role="tabpanel" aria-labelledby="tab-rewrite" data-tab-panel="rewrite" hidden>
-            <p class="page-lede">Select text in any app, press a prompt's shortcut, and the selection is rewritten in place.</p>
+            <label class="rewrite-source">
+              <span class="settings-row-label">Use clipboard text</span>
+              <input id="rewrite-from-clipboard" class="switch" type="checkbox" role="switch" aria-describedby="rewrite-source-hint" disabled />
+            </label>
+            <p id="rewrite-source-hint" class="page-lede">Select text, then press a prompt’s shortcut.</p>
             <p id="rewrite-validation" class="field-message error hidden" role="status" aria-live="polite"></p>
             <div id="rewrite-prompt-list" class="prompt-grid" aria-label="Rewrite prompts"></div>
             <p id="rewrite-empty" class="empty-state" hidden>No prompts yet.</p>

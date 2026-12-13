@@ -10,7 +10,7 @@ Verba should feel like a calm desktop app, not a busy SaaS dashboard.
 
 The app is a productivity tool for writing faster. It supports two workflows:
 1. Dictation: speak, get clean text back in the app the user was already in.
-2. Rewrite: select text anywhere, press a prompt's shortcut, get it rewritten in place.
+2. Rewrite: select text and press a prompt's shortcut to replace it. With Use clipboard text enabled, copy the text first and press the shortcut at the destination.
 
 A shared Vocabulary makes both spell the user's names and terms correctly, and learns from the user's corrections.
 
@@ -77,7 +77,7 @@ Settings should not:
 The top-level app structure is:
 - Home (dashboard: record card, usage stats, 14-day activity, recent items, rewrite + vocabulary summaries)
 - History (dictation and rewrites in one timeline, filterable)
-- Rewrite (prompt cards: name, shortcut, prompt; autosaved)
+- Rewrite (input source and prompt cards, autosaved). Selected text is the default. The clipboard switch applies to all prompts.
 - Vocabulary (terms + suggestions learned from the user's edits; autosaved)
 - Settings (General, Shortcuts, AI)
 

@@ -12,6 +12,13 @@ Verba is a macOS desktop dictation app. Press a shortcut, speak, and insert the 
 
 **[Download for macOS (Apple Silicon)](https://github.com/starksama/verba/releases/latest)**: signed and notarized, so it opens without a security warning.
 
+## Rewrite
+
+Select text in an app and press a Rewrite prompt’s shortcut to replace the selection.
+For apps where selection is unreliable, turn on **Rewrite → Use clipboard text**.
+Copy the text with **⌘C**, then press the same shortcut where you want the result.
+Keep the original selected to replace it, or place the cursor elsewhere to insert there.
+
 ## Run Locally
 
 Requirements:

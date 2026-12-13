@@ -1,6 +1,6 @@
 [package]
 name = "verba"
-version = "0.2.5"
+version = "0.2.6"
 description = "Minimal macOS desktop dictation app"
 authors = ["Verba contributors"]
 license = "MIT"
