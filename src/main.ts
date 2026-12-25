@@ -201,6 +201,7 @@ const MODIFIER_ALIAS_TO_CANONICAL: Record<string, string> = {
 const NON_MODIFIER_ALIAS_TO_CANONICAL: Record<string, string> = {
   backquote: '`',
   backslash: '\\',
+  backspace: 'Backspace',
   bracketleft: '[',
   bracketright: ']',
   comma: ',',
@@ -234,6 +235,7 @@ const NON_MODIFIER_ALIAS_TO_CANONICAL: Record<string, string> = {
   arrowup: 'Up'
 };
 
+const CANONICAL_KEY_TOKENS = new Set(Object.values(NON_MODIFIER_ALIAS_TO_CANONICAL));
 const KNOWN_MODIFIERS = new Set(['Cmd', 'Ctrl', 'Alt', 'Shift', 'Super']);
 const MODIFIER_EVENT_KEYS = new Set(['Meta', 'Control', 'Alt', 'Shift', 'AltGraph']);
 const HOME_RECENT_LIMIT = 5;
@@ -721,6 +723,9 @@ function setRuntimeStatusMessage(message: string): void {
 }
 
 function setActiveTab(targetTab: WorkspaceTab, focusTab = false): void {
+  if (activeTab !== targetTab) {
+    if (activeHotkeyCaptureTarget && activeHotkeyCaptureTarget.scope !== 'onboarding') stopHotkeyCapture();
+  }
   activeTab = targetTab;
   renderWorkspaceHeader(targetTab);
   headerActionGroups.forEach((group) => {
@@ -747,6 +752,9 @@ function setActiveTab(targetTab: WorkspaceTab, focusTab = false): void {
 }
 
 function setActiveSettingsSection(targetSection: SettingsSection, focusButton = false): void {
+  if (activeSettingsSection !== targetSection) {
+    if (activeHotkeyCaptureTarget?.scope === 'settings') stopHotkeyCapture();
+  }
   activeSettingsSection = targetSection;
 
   settingsSectionButtons.forEach((button) => {
@@ -1163,6 +1171,7 @@ function normalizeLanguage(language: string): TranscriptionLanguage {
 
 function canonicalizeNonModifierToken(input: string): string | null {
   const compactPart = input.replace(/\s+/g, '');
+  if (CANONICAL_KEY_TOKENS.has(compactPart)) return compactPart;
   const aliasKey = compactPart.toLowerCase();
   const normalizedAlias = NON_MODIFIER_ALIAS_TO_CANONICAL[aliasKey];
   if (normalizedAlias) {
@@ -1296,112 +1305,13 @@ function validateHotkey(hotkey: string): string | null {
   return null;
 }
 
-function hotkeyHasNonModifier(hotkey: string): boolean {
-  const parts = normalizeHotkeyInput(hotkey).split('+').filter(Boolean);
-  return parts.some((part) => !KNOWN_MODIFIERS.has(part));
-}
-
-function keyTokenFromCode(code: string): string | null {
-  if (!code) return null;
-  if (/^Key[A-Z]$/.test(code)) {
-    return code.slice(3);
-  }
-  if (/^Digit[0-9]$/.test(code)) {
-    return code.slice(5);
-  }
-  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) {
-    return code;
-  }
-  if (/^Numpad[0-9]$/.test(code)) {
-    return `Num${code.slice(-1)}`;
-  }
-  switch (code) {
-    case 'ArrowDown':
-      return 'Down';
-    case 'ArrowLeft':
-      return 'Left';
-    case 'ArrowRight':
-      return 'Right';
-    case 'ArrowUp':
-      return 'Up';
-    case 'Backquote':
-      return '`';
-    case 'Backslash':
-      return '\\';
-    case 'Backspace':
-      return 'Backspace';
-    case 'BracketLeft':
-      return '[';
-    case 'BracketRight':
-      return ']';
-    case 'Comma':
-      return ',';
-    case 'Delete':
-      return 'Delete';
-    case 'End':
-      return 'End';
-    case 'Enter':
-      return 'Enter';
-    case 'Equal':
-      return '=';
-    case 'Escape':
-      return 'Escape';
-    case 'Home':
-      return 'Home';
-    case 'Insert':
-      return 'Insert';
-    case 'Minus':
-      return '-';
-    case 'NumpadAdd':
-      return 'NumAdd';
-    case 'NumpadDecimal':
-      return 'NumDecimal';
-    case 'NumpadDivide':
-      return 'NumDivide';
-    case 'NumpadEnter':
-      return 'NumEnter';
-    case 'NumpadEqual':
-      return 'NumEqual';
-    case 'NumpadMultiply':
-      return 'NumMultiply';
-    case 'NumpadSubtract':
-      return 'NumSubtract';
-    case 'PageDown':
-      return 'PageDown';
-    case 'PageUp':
-      return 'PageUp';
-    case 'Period':
-      return '.';
-    case 'Quote':
-      return "'";
-    case 'Semicolon':
-      return ';';
-    case 'Slash':
-      return '/';
-    case 'Space':
-      return 'Space';
-    case 'Tab':
-      return 'Tab';
-    default:
-      return null;
-  }
-}
-
-function hotkeyFromKeyboardEvent(event: KeyboardEvent): string {
+function hotkeyModifiers(event: KeyboardEvent): string[] {
   const parts: string[] = [];
   if (event.metaKey) parts.push('Cmd');
   if (event.ctrlKey) parts.push('Ctrl');
   if (event.altKey) parts.push('Alt');
   if (event.shiftKey) parts.push('Shift');
-
-  const normalizedKey =
-    keyTokenFromCode(event.code) ||
-    (event.key && !MODIFIER_EVENT_KEYS.has(event.key) ? canonicalizeNonModifierToken(event.key) : null);
-  if (normalizedKey) {
-    parts.push(normalizedKey);
-  }
-
-  return normalizeHotkeyInput(parts.join('+'));
+  return parts;
 }
 
 function createHotkeyToken(label: string): HTMLSpanElement {
@@ -1448,34 +1358,33 @@ function hotkeyTokenDisplayLabel(token: string): string {
   }
 }
 
-function renderHotkeyValue(target: HTMLElement, hotkey: string, emptyLabel = 'Not set'): void {
-  const normalized = normalizeHotkeyInput(hotkey);
-  const parts = normalized.split('+').filter(Boolean);
-  target.replaceChildren();
-
+function renderHotkeyTokens(target: HTMLElement, parts: string[]): void {
   const wrapper = document.createElement('span');
   wrapper.className = 'hotkey-value';
-  if (parts.length === 0) {
-    wrapper.append(createHotkeyToken(emptyLabel));
-  } else {
-    parts.forEach((part) => {
-      wrapper.append(createHotkeyToken(hotkeyTokenDisplayLabel(part)));
-    });
+  for (const part of parts) {
+    wrapper.append(createHotkeyToken(hotkeyTokenDisplayLabel(part)));
   }
-  target.append(wrapper);
+  target.replaceChildren(wrapper);
+}
+
+function renderHotkeyPreview(button: HTMLButtonElement, modifiers: string[]): void {
+  renderHotkeyTokens(button, modifiers);
+  const label = document.createElement('span');
+  label.className = 'hotkey-capture-label';
+  label.textContent = modifiers.length ? '…' : 'Press shortcut';
+  button.append(label);
 }
 
 function renderHotkeyTrigger(button: HTMLButtonElement, hotkey: string, isCapturing = false): void {
   button.classList.toggle('is-capturing', isCapturing);
   button.setAttribute('aria-pressed', String(isCapturing));
+  button.setAttribute('aria-live', isCapturing ? 'polite' : 'off');
   if (isCapturing) {
-    const label = document.createElement('span');
-    label.className = 'hotkey-capture-label';
-    label.textContent = 'Press shortcut';
-    button.replaceChildren(label);
+    renderHotkeyPreview(button, []);
     return;
   }
-  renderHotkeyValue(button, hotkey);
+  const parts = normalizeHotkeyInput(hotkey).split('+').filter(Boolean);
+  renderHotkeyTokens(button, parts.length ? parts : ['Not set']);
 }
 
 function isSettingsCaptureTarget(slot: ShortcutSlot, index: number | null): boolean {
@@ -1491,10 +1400,7 @@ function renderShortcutEditor(slot: ShortcutSlot): void {
   const shortcuts = shortcutValuesForSlot(activeConfig, slot);
   listEl.replaceChildren();
 
-  shortcuts.forEach((hotkey, index) => {
-    const entryEl = document.createElement('div');
-    entryEl.className = 'shortcut-entry';
-
+  function createTrigger(hotkey: string, index: number | null): HTMLButtonElement {
     const triggerBtn = document.createElement('button');
     triggerBtn.type = 'button';
     triggerBtn.className = 'shortcut-trigger';
@@ -1503,6 +1409,12 @@ function renderShortcutEditor(slot: ShortcutSlot): void {
       startHotkeyCapture({ scope: 'settings', slot, index });
     });
     renderHotkeyTrigger(triggerBtn, hotkey, isSettingsCaptureTarget(slot, index));
+    return triggerBtn;
+  }
+
+  shortcuts.forEach((hotkey, index) => {
+    const entryEl = document.createElement('div');
+    entryEl.className = 'shortcut-entry';
 
     const removeBtn = document.createElement('button');
     removeBtn.type = 'button';
@@ -1512,7 +1424,7 @@ function renderShortcutEditor(slot: ShortcutSlot): void {
     removeBtn.title = 'Remove shortcut';
     removeBtn.innerHTML =
       '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 12h14"></path></svg>';
-    removeBtn.disabled = shortcuts.length <= 1;
+    removeBtn.disabled = shortcuts.length <= 1 || activeHotkeyCaptureTarget?.scope === 'settings';
     removeBtn.addEventListener('click', () => {
       const nextConfig = withShortcutValues(
         currentSettingsConfig(),
@@ -1523,10 +1435,11 @@ function renderShortcutEditor(slot: ShortcutSlot): void {
       validateSettingsHotkeyInput(slot);
     });
 
-    entryEl.append(triggerBtn, removeBtn);
+    entryEl.append(createTrigger(hotkey, index), removeBtn);
     listEl.append(entryEl);
   });
 
+  if (isSettingsCaptureTarget(slot, null)) listEl.append(createTrigger('', null));
   shortcutAddBtns[slot].disabled = activeHotkeyCaptureTarget?.scope === 'settings';
 }
 
@@ -2474,9 +2387,6 @@ function commitCapturedHotkey(candidate: string): void {
   const target = activeHotkeyCaptureTarget;
   if (!target) return;
 
-  if (!hotkeyHasNonModifier(candidate)) {
-    return;
-  }
   const validationMessage = validateHotkey(candidate);
   if (validationMessage) {
     setActiveHotkeyCaptureValidation(target, validationMessage, true);
@@ -2500,47 +2410,31 @@ function commitCapturedHotkey(candidate: string): void {
     onboardingHotkeyInput.value = candidate;
     if (!validateOnboardingHotkeyInput()) void saveOnboardingSelections();
   }
-  stopHotkeyCapture('Hotkey captured.', false);
+  stopHotkeyCapture();
 }
 
-function stopHotkeyCapture(message?: string, isError = false): void {
+function stopHotkeyCapture(): void {
   if (!activeHotkeyCaptureTarget) return;
   syncHotkeyCaptureRegistration(false, activeHotkeyCaptureTarget);
-  if (activeHotkeyCaptureTarget.scope === 'settings') {
-    SHORTCUT_SLOTS.forEach((slot) => {
-      shortcutAddBtns[slot].disabled = false;
-    });
-    setSettingsHotkeyValidation(activeHotkeyCaptureTarget.slot, isError ? message || '' : '', isError);
-  } else if (activeHotkeyCaptureTarget.scope === 'rewrite') {
-    setRewriteValidation(isError ? message || '' : '');
-  } else {
-    onboardingHotkeyCaptureBtn.disabled = false;
-    setOnboardingHotkeyValidation(isError ? message || '' : '', isError);
-  }
+  setActiveHotkeyCaptureValidation(activeHotkeyCaptureTarget, '');
   activeHotkeyCaptureTarget = null;
-  applyConfigUi({
-    ...currentSettingsConfig()
-  });
+  applyConfigUi(currentSettingsConfig());
   renderRewritePrompts();
 }
 
 function startHotkeyCapture(target: HotkeyCaptureTarget): void {
-  if (activeHotkeyCaptureTarget) {
+  if (sameCaptureTarget(activeHotkeyCaptureTarget, target)) {
     stopHotkeyCapture();
+    return;
+  }
+  if (activeHotkeyCaptureTarget) {
+    setActiveHotkeyCaptureValidation(activeHotkeyCaptureTarget, '');
+  } else {
+    syncHotkeyCaptureRegistration(true, target);
   }
   activeHotkeyCaptureTarget = target;
-  if (target.scope === 'settings') {
-    setSettingsHotkeyValidation(target.slot, '', false);
-  } else if (target.scope === 'rewrite') {
-    setRewriteValidation('');
-  } else {
-    onboardingHotkeyCaptureBtn.disabled = false;
-    setOnboardingHotkeyValidation('', false);
-  }
-  syncHotkeyCaptureRegistration(true, target);
-  applyConfigUi({
-    ...currentSettingsConfig()
-  });
+  setActiveHotkeyCaptureValidation(target, '');
+  applyConfigUi(currentSettingsConfig());
   renderRewritePrompts();
 }
 
@@ -2554,22 +2448,33 @@ function setupHotkeyCapture(): void {
     startHotkeyCapture({ scope: 'onboarding' });
   });
 
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      if (!activeHotkeyCaptureTarget) return;
-      event.preventDefault();
-      event.stopPropagation();
+  function captureKey(event: KeyboardEvent): void {
+    if (!activeHotkeyCaptureTarget) return;
+    event.preventDefault();
+    event.stopPropagation();
 
-      if (event.key === 'Escape') {
-        stopHotkeyCapture('Hotkey capture canceled.', false);
+    if (event.type === 'keydown' && event.key === 'Escape') {
+      stopHotkeyCapture();
+      return;
+    }
+
+    const modifiers = hotkeyModifiers(event);
+    if (event.type === 'keydown' && !MODIFIER_EVENT_KEYS.has(event.key)) {
+      const key = canonicalizeNonModifierToken(event.code) || canonicalizeNonModifierToken(event.key);
+      if (key) {
+        commitCapturedHotkey([...modifiers, key].join('+'));
         return;
       }
+    }
 
-      commitCapturedHotkey(hotkeyFromKeyboardEvent(event));
-    },
-    true
-  );
+    // Preview only. The main key's own flags determine the saved shortcut.
+    const button = document.querySelector<HTMLButtonElement>('.shortcut-trigger.is-capturing');
+    if (button) renderHotkeyPreview(button, modifiers);
+  }
+
+  window.addEventListener('keydown', captureKey, true);
+  window.addEventListener('keyup', captureKey, true);
+  window.addEventListener('blur', () => stopHotkeyCapture());
 }
 
 async function saveSettingsFromForm(): Promise<boolean> {
